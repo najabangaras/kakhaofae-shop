@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>จัดการสินค้า | หนังสือกะข้าวแฝ่</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600&family=Sarabun:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top wrap"><div class="brand">จัดการสินค้า<span class="sub">หนังสือกะข้าวแฝ่</span></div><a class="btn ghost small" href="index.html">ดูหน้าร้าน</a></header>
+<main class="wrap">
+<div id="msg" role="status"></div>
+
+<form id="login" class="panel" hidden>
+  <h2>เข้าสู่ระบบ</h2>
+  <div><label for="em">อีเมล</label><input id="em" type="email" autocomplete="username" required></div>
+  <div><label for="pw">รหัสผ่าน</label><input id="pw" type="password" autocomplete="current-password" required></div>
+  <button class="btn" type="submit">เข้าสู่ระบบ</button>
+</form>
+
+<div id="app" hidden>
+  <form id="form" class="panel">
+    <h2 id="ftitle">เพิ่มสินค้า</h2>
+    <div><label for="name">ชื่อสินค้า</label><input id="name" type="text" required></div>
+    <div><label for="cat">หมวด</label><select id="cat"><option value="used">ของมือสอง</option><option value="laser">งานเลเซอร์ (ราคาตามรายการ)</option></select></div>
+    <div><label for="price">ราคา (บาท)</label><input id="price" type="number" min="0" step="1" inputmode="numeric"><div class="help">เว้นว่างไว้ = แสดงว่า "สอบถามราคา"</div></div>
+    <div><label for="status">สถานะ</label><select id="status"><option value="available">ว่าง</option><option value="reserved">จอง</option><option value="sold">ขายแล้ว</option></select></div>
+    <div><label for="cond">สภาพ / ขนาด / วัสดุ</label><input id="cond" type="text" placeholder="เช่น ใช้งานน้อย ไม่มีรอยแตก"></div>
+    <div><label for="desc">รายละเอียดเพิ่มเติม</label><textarea id="desc" rows="4"></textarea></div>
+    <div><label for="files">รูปสินค้า (ได้สูงสุด 3 รูป)</label><input id="files" type="file" accept="image/*" multiple><div class="help">ระบบย่อรูปให้อัตโนมัติ ถ่ายจากมือถือแล้วเลือกได้เลย</div><div class="thumbs" id="thumbs" style="margin-top:10px"></div></div>
+    <div class="row" style="margin:0"><button class="btn" type="submit" id="save">บันทึก</button><button class="btn ghost" type="button" id="cancel" hidden>ยกเลิกการแก้ไข</button></div>
+  </form>
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2>สินค้าทั้งหมด</h2><button class="btn ghost small" id="logout" type="button">ออกจากระบบ</button></div>
+    <div id="list" style="display:flex;flex-direction:column;gap:10px"></div>
+  </div>
+</div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script>
+(function(){
+  function $(i){return document.getElementById(i)}
+  function el(t,c,txt){var e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}
+  function say(t,bad){var m=$('msg');m.textContent='';if(!t)return;var d=el('div','msg'+(bad?' err':''),t);d.style.margin='16px auto';d.style.maxWidth='760px';m.appendChild(d)}
+  var cfg=window.FIREBASE_CONFIG;
+  if(!cfg||/ใส่ค่า/.test(cfg.apiKey)){say('ยังไม่ได้ตั้งค่า Firebase (แก้ไฟล์ firebase-config.js)',true);return}
+  firebase.initializeApp(cfg);
+  var auth=firebase.auth(),db=firebase.firestore(),col=db.collection('products');
+  var STAT={available:'ว่าง',reserved:'จอง',sold:'ขายแล้ว'},CAT={used:'มือสอง',laser:'เลเซอร์'};
+  var editing=null,images=[],unsub=null;
+
+  $('login').onsubmit=function(e){e.preventDefault();say('');
+    auth.signInWithEmailAndPassword($('em').value,$('pw').value).catch(function(){say('อีเมลหรือรหัสผ่านไม่ถูกต้อง',true)})};
+  $('logout').onclick=function(){auth.signOut()};
+  auth.onAuthStateChanged(function(u){
+    $('login').hidden=!!u;$('app').hidden=!u;
+    if(unsub){unsub();unsub=null}
+    if(u){unsub=col.orderBy('createdAt','desc').onSnapshot(renderList,function(){say('อ่านข้อมูลไม่ได้ (ตรวจ rules หรือสิทธิ์)',true)})}
+  });
+
+  function compress(file){return new Promise(function(res,rej){
+    var r=new FileReader();r.onerror=rej;r.onload=function(){var im=new Image();im.onerror=rej;im.onload=function(){
+      var M=800,s=Math.min(1,M/Math.max(im.width,im.height)),c=document.createElement('canvas');
+      c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+      res(c.toDataURL('image/jpeg',.75))};im.src=r.result};r.readAsDataURL(file)})}
+  function drawThumbs(){var t=$('thumbs');t.textContent='';images.forEach(function(s,i){
+    var d=el('div');var im=el('img');im.src=s;im.alt='รูปที่ '+(i+1);var b=el('button',null,'×');b.type='button';b.setAttribute('aria-label','ลบรูปที่ '+(i+1));
+    b.onclick=function(){images.splice(i,1);drawThumbs()};d.appendChild(im);d.appendChild(b);t.appendChild(d)})}
+  $('files').onchange=function(){
+    var fs=Array.prototype.slice.call(this.files),room=3-images.length;this.value='';
+    if(fs.length>room)say('เพิ่มได้สูงสุด 3 รูป ระบบเลือกให้ '+Math.max(room,0)+' รูปแรก',true);
+    Promise.all(fs.slice(0,Math.max(room,0)).map(compress)).then(function(a){images=images.concat(a);drawThumbs()}).catch(function(){say('อ่านรูปไม่สำเร็จ',true)})};
+
+  function reset(){editing=null;images=[];$('form').reset();drawThumbs();$('ftitle').textContent='เพิ่มสินค้า';$('cancel').hidden=true}
+  $('cancel').onclick=reset;
+  $('form').onsubmit=function(e){e.preventDefault();say('');
+    var pr=$('price').value;
+    var data={name:$('name').value.trim(),category:$('cat').value,price:pr===''?null:Number(pr),status:$('status').value,
+      condition:$('cond').value.trim(),description:$('desc').value.trim(),images:images};
+    if(JSON.stringify(images).length>900000){say('รูปใหญ่เกินไป ลองลดจำนวนรูป',true);return}
+    $('save').disabled=true;
+    var p;
+    if(editing){p=col.doc(editing).update(data)}else{data.createdAt=firebase.firestore.FieldValue.serverTimestamp();p=col.add(data)}
+    p.then(function(){say('บันทึกแล้ว');reset()}).catch(function(){say('บันทึกไม่สำเร็จ ตรวจสิทธิ์หรืออินเทอร์เน็ต',true)}).then(function(){$('save').disabled=false})};
+
+  function renderList(s){
+    var l=$('list');l.textContent='';
+    if(s.empty){l.appendChild(el('p','help','ยังไม่มีสินค้า'));return}
+    s.docs.forEach(function(d){var p=d.data(),id=d.id,r=el('div','item');
+      if(p.images&&p.images[0]){var i=el('img');i.src=p.images[0];i.alt='';r.appendChild(i)}else r.appendChild(el('div','nopic'));
+      var inf=el('div','info');inf.appendChild(el('strong',null,p.name));
+      inf.appendChild(el('div','help',(CAT[p.category]||'')+' · '+(p.price==null?'สอบถามราคา':Number(p.price).toLocaleString('th-TH')+' บาท')));r.appendChild(inf);
+      var sel=el('select');sel.setAttribute('aria-label','สถานะ '+p.name);sel.style.width='auto';
+      Object.keys(STAT).forEach(function(k){var o=el('option',null,STAT[k]);o.value=k;if(k===(p.status||'available'))o.selected=true;sel.appendChild(o)});
+      sel.onchange=function(){col.doc(id).update({status:sel.value}).catch(function(){say('เปลี่ยนสถานะไม่สำเร็จ',true)})};r.appendChild(sel);
+      var ed=el('button','btn ghost small','แก้ไข');ed.type='button';ed.onclick=function(){
+        editing=id;images=(p.images||[]).slice();$('name').value=p.name||'';$('cat').value=p.category||'used';$('price').value=p.price==null?'':p.price;
+        $('status').value=p.status||'available';$('cond').value=p.condition||'';$('desc').value=p.description||'';drawThumbs();
+        $('ftitle').textContent='แก้ไขสินค้า';$('cancel').hidden=false;$('name').focus();window.scrollTo({top:0,behavior:'smooth'})};r.appendChild(ed);
+      var del=el('button','btn danger small','ลบ');del.type='button';del.onclick=function(){if(confirm('ลบ "'+p.name+'" ?'))col.doc(id).delete().catch(function(){say('ลบไม่สำเร็จ',true)})};r.appendChild(del);
+      l.appendChild(r)})}
+})();
+</script>
+</body>
+</html>
