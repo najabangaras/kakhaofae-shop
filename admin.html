@@ -88,7 +88,7 @@
     $('save').disabled=true;
     var p;
     if(editing){p=col.doc(editing).update(data)}else{data.createdAt=firebase.firestore.FieldValue.serverTimestamp();p=col.add(data)}
-    p.then(function(){say('บันทึกแล้ว');reset()}).catch(function(){say('บันทึกไม่สำเร็จ ตรวจสิทธิ์หรืออินเทอร์เน็ต',true)}).then(function(){$('save').disabled=false})};
+    p.then(function(){say('บันทึกแล้ว');reset()}).catch(function(err){say('บันทึกไม่สำเร็จ ('+(err&&err.code||err)+') บัญชีที่ล็อกอิน: '+(auth.currentUser&&auth.currentUser.email),true)}).then(function(){$('save').disabled=false})};
 
   function renderList(s){
     var l=$('list');l.textContent='';
