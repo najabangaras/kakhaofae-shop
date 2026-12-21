@@ -59,3 +59,5 @@ input[type=text],input[type=email],input[type=password],input[type=number],selec
 .msg{padding:10px 14px;border-radius:10px;background:#F8EBC8;color:#5C3B00}
 .err{background:#FBE3E3;color:#7A1414}
 [hidden]{display:none!important}
+.hide-sold .card[data-sold]{display:none}
+input[type=search]{min-height:44px;padding:8px 12px;border:1px solid #8C7E70;border-radius:8px;font:inherit;color:var(--ink);background:#fff}

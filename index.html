@@ -12,7 +12,7 @@
 <body>
 <header class="top wrap">
   <div class="brand">หนังสือกะข้าวแฝ่<span class="sub">ของมือสอง · งานเลเซอร์ทำตามสั่ง</span></div>
-  <nav aria-label="เมนู"><a href="#used">ของมือสอง</a><a href="#laser">งานเลเซอร์</a><a href="#custom">สั่งทำพิเศษ</a><a href="#store">หน้าร้าน</a></nav>
+  <nav aria-label="เมนู"><a href="#used">ของมือสอง</a><a href="#books">หนังสือเก่า</a><a href="#collect">ของสะสม</a><a href="#laser">งานเลเซอร์</a><a href="#custom">สั่งทำพิเศษ</a><a href="#store">หน้าร้าน</a></nav>
   <a class="btn small" href="tel:0966628995">โทร 096-662-8995</a>
 </header>
 
@@ -28,16 +28,48 @@
   </div>
 </section>
 
+<section id="searchbar" class="s wrap" style="padding-top:24px;padding-bottom:24px">
+  <form id="sform" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center" role="search">
+    <label for="q" style="margin:0">ค้นหาสินค้า</label>
+    <input id="q" type="search" placeholder="ชื่อสินค้า หรือหมายเลข เช่น 5" style="flex:1 1 240px;max-width:420px">
+    <button class="btn small" type="submit">ค้นหา</button>
+    <button class="btn ghost small" type="button" id="qclear" hidden>ล้างการค้นหา</button>
+    <label style="margin:0;display:inline-flex;align-items:center;gap:8px;font-weight:500"><input type="checkbox" id="hidesold" style="width:20px;height:20px">ซ่อนของที่ขายแล้ว</label>
+  </form>
+</section>
+
+<section id="results" class="s wrap alt" hidden style="padding-top:32px;padding-bottom:32px">
+  <h2>ผลการค้นหา</h2>
+  <p class="lead" id="rnote"></p>
+  <div class="grid" id="grid-results" aria-live="polite"></div>
+</section>
+
 <section id="used" class="s wrap">
   <h2>ของมือสอง</h2>
   <p class="lead">แต่ละชิ้นมีชิ้นเดียว ถ้าสนใจโทรหรือทักเพจเพื่อจองก่อน</p>
   <div class="grid" id="grid-used" aria-live="polite"><p class="empty">กำลังโหลดสินค้า...</p></div>
+  <div class="row" style="justify-content:center"><button class="btn ghost" id="more-used" type="button" hidden>ดูเพิ่ม</button></div>
+</section>
+
+<section id="books" class="s wrap alt">
+  <h2>หนังสือเก่า</h2>
+  <p class="lead">หนังสือเก่าเล่มเดียว ถ้าสนใจโทรหรือทักเพจเพื่อจองก่อน</p>
+  <div class="grid" id="grid-books" aria-live="polite"><p class="empty">กำลังโหลดสินค้า...</p></div>
+  <div class="row" style="justify-content:center"><button class="btn ghost" id="more-books" type="button" hidden>ดูเพิ่ม</button></div>
+</section>
+
+<section id="collect" class="s wrap">
+  <h2>ของสะสม</h2>
+  <p class="lead">ของสะสมและของหายาก แต่ละชิ้นมีชิ้นเดียว</p>
+  <div class="grid" id="grid-collect" aria-live="polite"><p class="empty">กำลังโหลดสินค้า...</p></div>
+  <div class="row" style="justify-content:center"><button class="btn ghost" id="more-collect" type="button" hidden>ดูเพิ่ม</button></div>
 </section>
 
 <section id="laser" class="s wrap alt">
   <h2>งานเลเซอร์ ราคาตามรายการ</h2>
   <p class="lead">แบบมาตรฐานที่ทำได้เลย ใช้เวลาทำไม่เกิน 1 สัปดาห์ แจ้งรายการที่ต้องการทางโทรหรือเฟซบุ๊ก</p>
   <div class="grid" id="grid-laser" aria-live="polite"><p class="empty">กำลังโหลดสินค้า...</p></div>
+  <div class="row" style="justify-content:center"><button class="btn ghost" id="more-laser" type="button" hidden>ดูเพิ่ม</button></div>
 </section>
 
 <section id="custom" class="s wrap">
@@ -75,65 +107,99 @@
 <script src="firebase-config.js"></script>
 <script>
 (function(){
+  var CATS=['used','books','collect','laser'],PAGE=8;
   var STATUS={available:['ว่าง','ok'],reserved:['จอง','hold'],sold:['ขายแล้ว','sold']};
   function el(t,c,txt){var e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}
+  function $(i){return document.getElementById(i)}
   function fmt(p){return (p===''||p==null||isNaN(p))?'สอบถามราคา':Number(p).toLocaleString('th-TH')+' บาท'}
-  var dlg=document.getElementById('dlg');
+  function title(p){return (p.no?'#'+p.no+' ':'')+p.name}
+  var dlg=$('dlg'),db=null,detailToken=0;
   function linkFor(p){return location.origin+location.pathname+'#p='+p.id}
   function copyText(t,btn){
     var done=function(){var o=btn.textContent;btn.textContent='คัดลอกแล้ว';setTimeout(function(){btn.textContent=o},2000)};
     if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,function(){window.prompt('คัดลอกลิงก์นี้',t)})}else{window.prompt('คัดลอกลิงก์นี้',t)}
   }
   function clearHash(){if(/^#p=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search)}
-  document.getElementById('dlg-close').onclick=function(){dlg.close()};
+  $('dlg-close').onclick=function(){dlg.close()};
   dlg.addEventListener('close',clearHash);
   function openDetail(p){
-    var b=document.getElementById('dlg-body');b.textContent='';
-    b.appendChild(el('h3',null,(p.no?'#'+p.no+' ':'')+p.name));
-    var imgs=el('div','big');(p.images||[]).forEach(function(s){var i=el('img');i.src=s;i.alt=p.name;imgs.appendChild(i)});b.appendChild(imgs);
+    var tok=++detailToken,b=$('dlg-body');b.textContent='';
+    b.appendChild(el('h3',null,title(p)));
+    var imgs=el('div','big');b.appendChild(imgs);
+    function show(list){imgs.textContent='';list.forEach(function(s){var i=el('img');i.src=s;i.alt=p.name;imgs.appendChild(i)})}
+    if(p.thumb)show([p.thumb]);
     b.appendChild(el('p','price',fmt(p.price)));
-    if(p.condition)b.appendChild(el('p','meta','สภาพ: '+p.condition));
+    var st=STATUS[p.status]||STATUS.available;b.appendChild(el('span','tag '+st[1],st[0]));
+    if(p.condition)b.appendChild(el('p','meta','รายละเอียดสินค้า: '+p.condition));
     if(p.description)b.appendChild(el('p',null,p.description));
     var cp=el('button','btn ghost small','คัดลอกลิงก์สินค้านี้');cp.type='button';cp.onclick=function(){copyText(linkFor(p),cp)};b.appendChild(cp);
     if(history.replaceState)history.replaceState(null,'','#p='+p.id);
     if(!dlg.open)dlg.showModal();
+    db.collection('productImages').doc(p.id).get().then(function(d){
+      if(tok!==detailToken||!d.exists)return;var im=d.data().images||[];if(im.length)show(im)}).catch(function(){});
   }
   function card(p){
-    var c=el('article','card');
+    var c=el('article','card');if(p.status==='sold')c.setAttribute('data-sold','1');
     var ph=el('div','ph');
-    if(p.images&&p.images[0]){var i=el('img');i.src=p.images[0];i.alt=p.name;i.loading='lazy';ph.appendChild(i)}else ph.textContent='ยังไม่มีรูป';
+    if(p.thumb){var i=el('img');i.src=p.thumb;i.alt=p.name;i.loading='lazy';ph.appendChild(i)}else ph.textContent='ยังไม่มีรูป';
     c.appendChild(ph);
-    var top=el('div','cardtop');top.appendChild(el('h3',null,(p.no?'#'+p.no+' ':'')+p.name));
+    var top=el('div','cardtop');top.appendChild(el('h3',null,title(p)));
     var st=STATUS[p.status]||STATUS.available;top.appendChild(el('span','tag '+st[1],st[0]));c.appendChild(top);
-    if(p.condition)c.appendChild(el('p','meta','สภาพ: '+p.condition));
+    if(p.condition)c.appendChild(el('p','meta',p.condition));
     var bot=el('div','cardbot');bot.appendChild(el('span','price',fmt(p.price)));
-    var more=el('a',null,'ดูรายละเอียด');more.href='#';more.onclick=function(e){e.preventDefault();openDetail(p)};
+    var more=el('a',null,'ดูรายละเอียด');more.href='#p='+p.id;more.onclick=function(e){e.preventDefault();openDetail(p)};
     bot.appendChild(more);c.appendChild(bot);return c;
   }
-  var opened=false;
-  function openFromHash(list){
-    var m=/^#p=(.+)$/.exec(location.hash);if(!m)return;
-    var id=decodeURIComponent(m[1]);
-    for(var i=0;i<list.length;i++){if(list[i].id===id){openDetail(list[i]);return}}
+  function docs(snap){return snap.docs.map(function(d){var x=d.data();x.id=d.id;return x})}
+  function note(g,m){g.textContent='';g.appendChild(el('p','empty',m))}
+  var state={};
+  function loadMore(cat){
+    var st=state[cat],g=$('grid-'+cat),btn=$('more-'+cat);
+    if(st.loading||st.done)return;st.loading=true;btn.disabled=true;
+    var q=db.collection('products').where('sortKey','>=',cat+'_').where('sortKey','<=',cat+'_\uf8ff').orderBy('sortKey','desc');
+    if(st.last)q=q.startAfter(st.last);
+    q.limit(PAGE).get().then(function(snap){
+      if(!st.last)g.textContent='';
+      docs(snap).forEach(function(p){g.appendChild(card(p))});
+      if(snap.docs.length)st.last=snap.docs[snap.docs.length-1];
+      if(snap.docs.length<PAGE){st.done=true;btn.hidden=true}else btn.hidden=false;
+      if(!st.last)note(g,'ยังไม่มีสินค้าในหมวดนี้ ทักเพจหรือโทรสอบถามได้ครับ');
+    }).catch(function(){if(!st.last)note(g,'โหลดสินค้าไม่สำเร็จ ลองรีเฟรชหรือโทรสอบถามได้ครับ')})
+    .then(function(){st.loading=false;btn.disabled=false});
   }
-  function render(list){
-    ['used','laser'].forEach(function(cat){
-      var g=document.getElementById('grid-'+cat);g.textContent='';
-      var items=list.filter(function(p){return p.category===cat});
-      if(!items.length){g.appendChild(el('p','empty','ยังไม่มีสินค้าในหมวดนี้ ทักเพจหรือโทรสอบถามได้ครับ'));return}
-      items.forEach(function(p){g.appendChild(card(p))});
-    });
-    if(!opened){opened=true;openFromHash(list)}
+  // search
+  function search(raw){
+    var q=raw.trim().toLowerCase();if(!q)return Promise.resolve([]);
+    var m=/^#?(\d+)$/.exec(q),qs=[];
+    if(m){qs.push(db.collection('products').where('no','==',Number(m[1])).limit(5).get())}
+    else{
+      qs.push(db.collection('products').where('nameLower','>=',q).where('nameLower','<=',q+'\uf8ff').orderBy('nameLower').limit(24).get());
+      qs.push(db.collection('products').where('keywords','array-contains',q.split(/\s+/)[0]).limit(24).get());
+    }
+    return Promise.all(qs).then(function(rs){var seen={},out=[];rs.forEach(function(r){docs(r).forEach(function(p){if(!seen[p.id]){seen[p.id]=1;out.push(p)}})});return out});
   }
-  function fail(m){['used','laser'].forEach(function(c){var g=document.getElementById('grid-'+c);g.textContent='';g.appendChild(el('p','empty',m))})}
+  $('sform').onsubmit=function(e){
+    e.preventDefault();var v=$('q').value,g=$('grid-results');
+    if(!v.trim()){$('qclear').click();return}
+    $('results').hidden=false;$('qclear').hidden=false;$('rnote').textContent='กำลังค้นหา...';g.textContent='';
+    search(v).then(function(list){
+      $('rnote').textContent=list.length?'พบ '+list.length+' รายการ (ค้นจากคำขึ้นต้นของชื่อสินค้า หรือคำสำคัญ)':'ไม่พบสินค้า ลองคำอื่น หรือโทรสอบถามได้ครับ';
+      list.forEach(function(p){g.appendChild(card(p))});
+      $('results').scrollIntoView({behavior:'smooth',block:'start'});
+    }).catch(function(){$('rnote').textContent='ค้นหาไม่สำเร็จ ลองใหม่อีกครั้ง'});
+  };
+  $('qclear').onclick=function(){$('q').value='';$('results').hidden=true;$('qclear').hidden=true;$('grid-results').textContent=''};
+  $('hidesold').onchange=function(){document.body.classList.toggle('hide-sold',this.checked)};
+  function failAll(m){CATS.forEach(function(c){note($('grid-'+c),m)})}
   var cfg=window.FIREBASE_CONFIG;
-  if(!cfg||/ใส่ค่า/.test(cfg.apiKey)){fail('ยังไม่ได้ตั้งค่าฐานข้อมูล (แก้ไฟล์ firebase-config.js)');return}
-  try{
-    firebase.initializeApp(cfg);
-    firebase.firestore().collection('products').orderBy('createdAt','desc').onSnapshot(function(s){
-      render(s.docs.map(function(d){var x=d.data();x.id=d.id;return x}));
-    },function(){fail('โหลดสินค้าไม่สำเร็จ ลองรีเฟรชหรือโทรสอบถามได้ครับ')});
-  }catch(e){fail('โหลดสินค้าไม่สำเร็จ')}
+  if(!cfg||/ใส่ค่า/.test(cfg.apiKey)){failAll('ยังไม่ได้ตั้งค่าฐานข้อมูล (แก้ไฟล์ firebase-config.js)');return}
+  try{firebase.initializeApp(cfg);db=firebase.firestore()}catch(e){failAll('โหลดสินค้าไม่สำเร็จ');return}
+  CATS.forEach(function(c){state[c]={last:null,done:false,loading:false};$('more-'+c).onclick=function(){loadMore(c)};loadMore(c)});
+  function openFromHash(){
+    var m=/^#p=(.+)$/.exec(location.hash);if(!m)return;
+    db.collection('products').doc(decodeURIComponent(m[1])).get().then(function(d){if(d.exists){var x=d.data();x.id=d.id;openDetail(x)}}).catch(function(){});
+  }
+  openFromHash();window.addEventListener('hashchange',function(){if(!dlg.open)openFromHash()});
 })();
 </script>
 </body>
