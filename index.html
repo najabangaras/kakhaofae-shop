@@ -79,27 +79,42 @@
   function el(t,c,txt){var e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}
   function fmt(p){return (p===''||p==null||isNaN(p))?'สอบถามราคา':Number(p).toLocaleString('th-TH')+' บาท'}
   var dlg=document.getElementById('dlg');
+  function linkFor(p){return location.origin+location.pathname+'#p='+p.id}
+  function copyText(t,btn){
+    var done=function(){var o=btn.textContent;btn.textContent='คัดลอกแล้ว';setTimeout(function(){btn.textContent=o},2000)};
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,function(){window.prompt('คัดลอกลิงก์นี้',t)})}else{window.prompt('คัดลอกลิงก์นี้',t)}
+  }
+  function clearHash(){if(/^#p=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search)}
   document.getElementById('dlg-close').onclick=function(){dlg.close()};
+  dlg.addEventListener('close',clearHash);
   function openDetail(p){
     var b=document.getElementById('dlg-body');b.textContent='';
-    b.appendChild(el('h3',null,p.name));
+    b.appendChild(el('h3',null,(p.no?'#'+p.no+' ':'')+p.name));
     var imgs=el('div','big');(p.images||[]).forEach(function(s){var i=el('img');i.src=s;i.alt=p.name;imgs.appendChild(i)});b.appendChild(imgs);
     b.appendChild(el('p','price',fmt(p.price)));
     if(p.condition)b.appendChild(el('p','meta','สภาพ: '+p.condition));
     if(p.description)b.appendChild(el('p',null,p.description));
-    dlg.showModal();
+    var cp=el('button','btn ghost small','คัดลอกลิงก์สินค้านี้');cp.type='button';cp.onclick=function(){copyText(linkFor(p),cp)};b.appendChild(cp);
+    if(history.replaceState)history.replaceState(null,'','#p='+p.id);
+    if(!dlg.open)dlg.showModal();
   }
   function card(p){
     var c=el('article','card');
     var ph=el('div','ph');
     if(p.images&&p.images[0]){var i=el('img');i.src=p.images[0];i.alt=p.name;i.loading='lazy';ph.appendChild(i)}else ph.textContent='ยังไม่มีรูป';
     c.appendChild(ph);
-    var top=el('div','cardtop');top.appendChild(el('h3',null,p.name));
+    var top=el('div','cardtop');top.appendChild(el('h3',null,(p.no?'#'+p.no+' ':'')+p.name));
     var st=STATUS[p.status]||STATUS.available;top.appendChild(el('span','tag '+st[1],st[0]));c.appendChild(top);
     if(p.condition)c.appendChild(el('p','meta','สภาพ: '+p.condition));
     var bot=el('div','cardbot');bot.appendChild(el('span','price',fmt(p.price)));
     var more=el('a',null,'ดูรายละเอียด');more.href='#';more.onclick=function(e){e.preventDefault();openDetail(p)};
     bot.appendChild(more);c.appendChild(bot);return c;
+  }
+  var opened=false;
+  function openFromHash(list){
+    var m=/^#p=(.+)$/.exec(location.hash);if(!m)return;
+    var id=decodeURIComponent(m[1]);
+    for(var i=0;i<list.length;i++){if(list[i].id===id){openDetail(list[i]);return}}
   }
   function render(list){
     ['used','laser'].forEach(function(cat){
@@ -108,6 +123,7 @@
       if(!items.length){g.appendChild(el('p','empty','ยังไม่มีสินค้าในหมวดนี้ ทักเพจหรือโทรสอบถามได้ครับ'));return}
       items.forEach(function(p){g.appendChild(card(p))});
     });
+    if(!opened){opened=true;openFromHash(list)}
   }
   function fail(m){['used','laser'].forEach(function(c){var g=document.getElementById('grid-'+c);g.textContent='';g.appendChild(el('p','empty',m))})}
   var cfg=window.FIREBASE_CONFIG;
@@ -115,7 +131,7 @@
   try{
     firebase.initializeApp(cfg);
     firebase.firestore().collection('products').orderBy('createdAt','desc').onSnapshot(function(s){
-      render(s.docs.map(function(d){return d.data()}));
+      render(s.docs.map(function(d){var x=d.data();x.id=d.id;return x}));
     },function(){fail('โหลดสินค้าไม่สำเร็จ ลองรีเฟรชหรือโทรสอบถามได้ครับ')});
   }catch(e){fail('โหลดสินค้าไม่สำเร็จ')}
 })();

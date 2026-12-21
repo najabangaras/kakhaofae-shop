@@ -54,7 +54,7 @@
   firebase.initializeApp(cfg);
   var auth=firebase.auth(),db=firebase.firestore(),col=db.collection('products');
   var STAT={available:'ว่าง',reserved:'จอง',sold:'ขายแล้ว'},CAT={used:'มือสอง',laser:'เลเซอร์'};
-  var editing=null,images=[],unsub=null;
+  var editing=null,images=[],unsub=null,maxNo=0;
 
   $('login').onsubmit=function(e){e.preventDefault();say('');
     auth.signInWithEmailAndPassword($('em').value,$('pw').value).catch(function(){say('อีเมลหรือรหัสผ่านไม่ถูกต้อง',true)})};
@@ -87,15 +87,15 @@
     if(JSON.stringify(images).length>900000){say('รูปใหญ่เกินไป ลองลดจำนวนรูป',true);return}
     $('save').disabled=true;
     var p;
-    if(editing){p=col.doc(editing).update(data)}else{data.createdAt=firebase.firestore.FieldValue.serverTimestamp();p=col.add(data)}
+    if(editing){p=col.doc(editing).update(data)}else{data.createdAt=firebase.firestore.FieldValue.serverTimestamp();data.no=maxNo+1;p=col.add(data)}
     p.then(function(){say('บันทึกแล้ว');reset()}).catch(function(err){say('บันทึกไม่สำเร็จ ('+(err&&err.code||err)+') บัญชีที่ล็อกอิน: '+(auth.currentUser&&auth.currentUser.email),true)}).then(function(){$('save').disabled=false})};
 
   function renderList(s){
-    var l=$('list');l.textContent='';
+    var l=$('list');l.textContent='';maxNo=0;s.docs.forEach(function(d){var n=d.data().no;if(typeof n==='number'&&n>maxNo)maxNo=n});
     if(s.empty){l.appendChild(el('p','help','ยังไม่มีสินค้า'));return}
     s.docs.forEach(function(d){var p=d.data(),id=d.id,r=el('div','item');
       if(p.images&&p.images[0]){var i=el('img');i.src=p.images[0];i.alt='';r.appendChild(i)}else r.appendChild(el('div','nopic'));
-      var inf=el('div','info');inf.appendChild(el('strong',null,p.name));
+      var inf=el('div','info');inf.appendChild(el('strong',null,(p.no?'#'+p.no+' ':'')+p.name));
       inf.appendChild(el('div','help',(CAT[p.category]||'')+' · '+(p.price==null?'สอบถามราคา':Number(p.price).toLocaleString('th-TH')+' บาท')));r.appendChild(inf);
       var sel=el('select');sel.setAttribute('aria-label','สถานะ '+p.name);sel.style.width='auto';
       Object.keys(STAT).forEach(function(k){var o=el('option',null,STAT[k]);o.value=k;if(k===(p.status||'available'))o.selected=true;sel.appendChild(o)});
@@ -104,6 +104,10 @@
         editing=id;images=(p.images||[]).slice();$('name').value=p.name||'';$('cat').value=p.category||'used';$('price').value=p.price==null?'':p.price;
         $('status').value=p.status||'available';$('cond').value=p.condition||'';$('desc').value=p.description||'';drawThumbs();
         $('ftitle').textContent='แก้ไขสินค้า';$('cancel').hidden=false;$('name').focus();window.scrollTo({top:0,behavior:'smooth'})};r.appendChild(ed);
+      var lk=el('button','btn ghost small','คัดลอกลิงก์');lk.type='button';lk.onclick=function(){
+        var url=location.origin+location.pathname.replace(/admin\.html$/,'')+'#p='+id;
+        var ok=function(){var o=lk.textContent;lk.textContent='คัดลอกแล้ว';setTimeout(function(){lk.textContent=o},2000)};
+        if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(url).then(ok,function(){window.prompt('คัดลอกลิงก์นี้',url)})}else{window.prompt('คัดลอกลิงก์นี้',url)}};r.appendChild(lk);
       var del=el('button','btn danger small','ลบ');del.type='button';del.onclick=function(){if(confirm('ลบ "'+p.name+'" ?'))col.doc(id).delete().catch(function(){say('ลบไม่สำเร็จ',true)})};r.appendChild(del);
       l.appendChild(r)})}
 })();
