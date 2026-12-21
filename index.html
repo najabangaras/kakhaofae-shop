@@ -12,7 +12,7 @@
 <body>
 <header class="top wrap">
   <div class="brand">หนังสือกะข้าวแฝ่<span class="sub">ของมือสอง · งานเลเซอร์ทำตามสั่ง</span></div>
-  <nav aria-label="เมนู"><a href="#used">ของมือสอง</a><a href="#books">หนังสือเก่า</a><a href="#collect">ของสะสม</a><a href="#laser">งานเลเซอร์</a><a href="#custom">สั่งทำพิเศษ</a><a href="#store">หน้าร้าน</a></nav>
+  <nav aria-label="เมนู"><a href="#laser">งานเลเซอร์</a><a href="#used">ของมือสอง</a><a href="#books">หนังสือเก่า</a><a href="#collect">ของสะสม</a><a href="#custom">สั่งทำพิเศษ</a><a href="#store">หน้าร้าน</a></nav>
   <a class="btn small" href="tel:0966628995">โทร 096-662-8995</a>
 </header>
 
@@ -44,6 +44,13 @@
   <div class="grid" id="grid-results" aria-live="polite"></div>
 </section>
 
+<section id="laser" class="s wrap alt">
+  <h2>งานเลเซอร์ ราคาตามรายการ</h2>
+  <p class="lead">แบบมาตรฐานที่ทำได้เลย ใช้เวลาทำไม่เกิน 1 สัปดาห์ แจ้งรายการที่ต้องการทางโทรหรือเฟซบุ๊ก</p>
+  <div class="grid" id="grid-laser" aria-live="polite"><p class="empty">กำลังโหลดสินค้า...</p></div>
+  <div class="row" style="justify-content:center"><button class="btn ghost" id="more-laser" type="button" hidden>ดูเพิ่ม</button></div>
+</section>
+
 <section id="used" class="s wrap">
   <h2>ของมือสอง</h2>
   <p class="lead">แต่ละชิ้นมีชิ้นเดียว ถ้าสนใจโทรหรือทักเพจเพื่อจองก่อน</p>
@@ -65,14 +72,7 @@
   <div class="row" style="justify-content:center"><button class="btn ghost" id="more-collect" type="button" hidden>ดูเพิ่ม</button></div>
 </section>
 
-<section id="laser" class="s wrap alt">
-  <h2>งานเลเซอร์ ราคาตามรายการ</h2>
-  <p class="lead">แบบมาตรฐานที่ทำได้เลย ใช้เวลาทำไม่เกิน 1 สัปดาห์ แจ้งรายการที่ต้องการทางโทรหรือเฟซบุ๊ก</p>
-  <div class="grid" id="grid-laser" aria-live="polite"><p class="empty">กำลังโหลดสินค้า...</p></div>
-  <div class="row" style="justify-content:center"><button class="btn ghost" id="more-laser" type="button" hidden>ดูเพิ่ม</button></div>
-</section>
-
-<section id="custom" class="s wrap">
+<section id="custom" class="s wrap alt">
   <h2>สั่งทำพิเศษ</h2>
   <p class="lead">มีแบบในใจหรืออยากได้งานเฉพาะตัว บอกรายละเอียดมา แล้วตกลงราคากันก่อนเริ่มทำ</p>
   <ol class="steps">
@@ -84,7 +84,7 @@
   <div class="row"><a class="btn" href="tel:0966628995">โทรสอบถาม</a><a class="btn ghost" href="https://www.facebook.com/profile.php?id=61597922006440">ทักเพจเฟซบุ๊ก</a></div>
 </section>
 
-<section id="store" class="s wrap alt">
+<section id="store" class="s wrap">
   <h2>หน้าร้านและการรับของ</h2>
   <div class="three" style="margin-top:28px">
     <div><h3>หน้าร้าน</h3><p>38/30 ถ.เพชรพัฒนา ต.ในเมือง อ.เมือง จ.เพชรบูรณ์</p><p>เปิด 8.00 - 18.00 น.</p>
@@ -107,7 +107,7 @@
 <script src="firebase-config.js"></script>
 <script>
 (function(){
-  var CATS=['used','books','collect','laser'],PAGE=8;
+  var CATS=['laser','used','books','collect'],PAGE=8;
   var STATUS={available:['ว่าง','ok'],reserved:['จอง','hold'],sold:['ขายแล้ว','sold']};
   function el(t,c,txt){var e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}
   function $(i){return document.getElementById(i)}
