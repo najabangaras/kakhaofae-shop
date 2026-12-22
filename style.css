@@ -61,3 +61,4 @@ input[type=text],input[type=email],input[type=password],input[type=number],selec
 [hidden]{display:none!important}
 .hide-sold .card[data-sold]{display:none}
 input[type=search]{min-height:44px;padding:8px 12px;border:1px solid #8C7E70;border-radius:8px;font:inherit;color:var(--ink);background:#fff}
+dialog{max-height:90vh;overflow:auto}

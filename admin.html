@@ -31,7 +31,7 @@
     <div><label for="cond">สภาพ / ขนาด / วัสดุ</label><input id="cond" type="text" placeholder="เช่น ใช้งานน้อย ไม่มีรอยแตก"></div>
     <div><label for="kw">คำค้นหาเพิ่ม (ไม่บังคับ)</label><input id="kw" type="text" placeholder="เช่น ชื่อผู้แต่ง สำนักพิมพ์ ปีที่พิมพ์ คั่นด้วยเว้นวรรค"><div class="help">ลูกค้าค้นเจอด้วยคำเหล่านี้ (ต้องพิมพ์ทั้งคำ)</div></div>
     <div><label for="desc">รายละเอียดเพิ่มเติม</label><textarea id="desc" rows="4"></textarea></div>
-    <div><label for="files">รูปสินค้า (ได้สูงสุด 3 รูป)</label><input id="files" type="file" accept="image/*" multiple><div class="help">ระบบย่อรูปให้อัตโนมัติ ถ่ายจากมือถือแล้วเลือกได้เลย</div><div class="thumbs" id="thumbs" style="margin-top:10px"></div></div>
+    <div><label for="files">รูปสินค้า (ได้สูงสุด 10 รูป)</label><input id="files" type="file" accept="image/*" multiple><div class="help">ระบบย่อรูปให้อัตโนมัติ ถ่ายจากมือถือแล้วเลือกได้เลย</div><div class="thumbs" id="thumbs" style="margin-top:10px"></div></div>
     <div class="row" style="margin:0"><button class="btn" type="submit" id="save">บันทึก</button><button class="btn ghost" type="button" id="cancel" hidden>ยกเลิกการแก้ไข</button></div>
   </form>
   <div class="panel">
@@ -72,30 +72,36 @@
     var d=el('div');var im=el('img');im.src=s;im.alt='รูปที่ '+(i+1);var b=el('button',null,'×');b.type='button';b.setAttribute('aria-label','ลบรูปที่ '+(i+1));
     b.onclick=function(){images.splice(i,1);drawThumbs()};d.appendChild(im);d.appendChild(b);t.appendChild(d)})}
   $('files').onchange=function(){
-    var fs=Array.prototype.slice.call(this.files),room=3-images.length;this.value='';
-    if(fs.length>room)say('เพิ่มได้สูงสุด 3 รูป ระบบเลือกให้ '+Math.max(room,0)+' รูปแรก',true);
-    Promise.all(fs.slice(0,Math.max(room,0)).map(function(f){return readFile(f).then(function(s){return resize(s,800,.75)})})).then(function(a){images=images.concat(a);drawThumbs()}).catch(function(){say('อ่านรูปไม่สำเร็จ',true)})};
+    var fs=Array.prototype.slice.call(this.files),room=10-images.length;this.value='';
+    if(fs.length>room)say('เพิ่มได้สูงสุด 10 รูป ระบบเลือกให้ '+Math.max(room,0)+' รูปแรก',true);
+    Promise.all(fs.slice(0,Math.max(room,0)).map(function(f){return readFile(f).then(function(s){return resize(s,700,.7)})})).then(function(a){images=images.concat(a);drawThumbs()}).catch(function(){say('อ่านรูปไม่สำเร็จ',true)})};
 
   function reset(){editing=null;images=[];$('form').reset();drawThumbs();$('ftitle').textContent='เพิ่มสินค้า';$('cancel').hidden=true}
   $('cancel').onclick=reset;
   function tokens(name,kw){var seen={},out=[];(name+' '+kw).toLowerCase().split(/[\s,]+/).forEach(function(w){if(w&&!seen[w]&&out.length<30){seen[w]=1;out.push(w)}});return out}
   function pad(n){return String(n).padStart(6,'0')}
   $('form').onsubmit=function(e){e.preventDefault();say('');
-    if(JSON.stringify(images).length>900000){say('รูปใหญ่เกินไป ลองลดจำนวนรูป',true);return}
+    var shrink=Promise.resolve(images);
+    if(JSON.stringify(images).length>900000){
+      shrink=Promise.all(images.map(function(s){return resize(s,520,.55)})).then(function(a){
+        if(JSON.stringify(a).length>900000)throw new Error('toobig');return a});
+    }
     var pr=$('price').value,name=$('name').value.trim(),kw=$('kw').value.trim();
     var base={name:name,nameLower:name.toLowerCase(),category:$('cat').value,price:pr===''?null:Number(pr),status:$('status').value,
       condition:$('cond').value.trim(),description:$('desc').value.trim(),extraKeywords:kw,keywords:tokens(name,kw)};
     $('save').disabled=true;
     var thumbP=images.length?resize(images[0],320,.6):Promise.resolve('');
     var noP=editing&&editing.no?Promise.resolve(editing.no):col.orderBy('no','desc').limit(1).get().then(function(s){return s.empty?1:(s.docs[0].data().no||0)+1});
-    Promise.all([thumbP,noP]).then(function(r){
+    Promise.all([thumbP,noP,shrink]).then(function(r){
+      var imgs=r[2];
       base.thumb=r[0];base.no=r[1];base.sortKey=base.category+'_'+pad(r[1]);
       var ref=editing?col.doc(editing.id):col.doc(),batch=db.batch();
       if(editing){batch.update(ref,base)}else{base.createdAt=firebase.firestore.FieldValue.serverTimestamp();batch.set(ref,base)}
-      batch.set(icol.doc(ref.id),{images:images});
+      batch.set(icol.doc(ref.id),{images:imgs});
       return batch.commit();
     }).then(function(){say('บันทึกแล้ว');reset();resetList()})
-    .catch(function(err){say('บันทึกไม่สำเร็จ ('+(err&&err.code||err)+') บัญชีที่ล็อกอิน: '+(auth.currentUser&&auth.currentUser.email),true)})
+    
+    .catch(function(err){if(err&&err.message==='toobig'){say('รูปรวมกันใหญ่เกินไป ลองลดจำนวนรูปลงเล็กน้อย',true);return}say('บันทึกไม่สำเร็จ ('+(err&&err.code||err)+') บัญชีที่ล็อกอิน: '+(auth.currentUser&&auth.currentUser.email),true)})
     .then(function(){$('save').disabled=false})};
 
   function resetList(){last=null;done=false;$('list').textContent='';$('amore').hidden=true;if(!searching)loadMore()}
